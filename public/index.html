@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MixtapeID - Audio Fingerprinting Made Simple</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Hero Section -->
+    <header class="hero">
+      <div class="hero-content">
+        <h1 class="hero-title">MixtapeID</h1>
+        <p class="hero-subtitle">Identify every track in your mixtape</p>
+        <p class="hero-description">Upload an MP3 or paste a YouTube link to discover all the songs with timestamps and Spotify links</p>
+      </div>
+    </header>
+
+    <!-- Upload Section -->
+    <section class="upload-section" id="uploadSection">
+      <div class="upload-container">
+        <!-- URL Input Section (Top) -->
+        <div class="url-section">
+          <h3 class="section-title">Processing from URL</h3>
+          <p class="section-subtitle">Automatically detects YouTube or SoundCloud links</p>
+          <div class="link-input-container">
+            <input 
+              type="text" 
+              class="link-input" 
+              id="urlInput" 
+              placeholder="https://youtube.com/... or https://soundcloud.com/..."
+            >
+            <button class="process-button" id="processButton">
+              <span>Analyze</span>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M6 12L10 8L6 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Divider -->
+        <div class="divider">
+          <span class="divider-text">or</span>
+        </div>
+
+        <!-- File Upload Section (Bottom) -->
+        <div class="file-section">
+          <h3 class="section-title">Upload File</h3>
+          <div class="upload-area" id="uploadArea">
+            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+            </svg>
+            <p class="upload-text">Drag and drop your MP3 file here</p>
+            <p class="upload-subtext">or</p>
+            <button class="upload-button" id="uploadButton">Choose File</button>
+            <input type="file" id="fileInput" accept=".mp3,.wav,.m4a" hidden>
+            <p class="upload-info">Supports MP3, WAV, M4A up to 500MB</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Processing Section -->
+    <section class="processing-section hidden" id="processingSection">
+      <div class="processing-container">
+        <div class="spinner"></div>
+        <h2 class="processing-title">Analyzing your mixtape</h2>
+        <p class="processing-subtitle" id="processingStatus">Preparing audio...</p>
+        
+        <!-- Step Indicators -->
+        <div class="step-indicators" id="stepIndicators">
+          <div class="step-indicator" data-step="segmenting">
+            <span class="step-icon">🔪</span>
+            <span class="step-label">Segmenting</span>
+          </div>
+          <div class="step-indicator" data-step="fingerprinting">
+            <span class="step-icon">🔍</span>
+            <span class="step-label">Fingerprinting</span>
+          </div>
+          <div class="step-indicator" data-step="matching">
+            <span class="step-icon">✓</span>
+            <span class="step-label">Matching</span>
+          </div>
+        </div>
+        
+        <!-- Progress Bar with Percentage -->
+        <div class="progress-wrapper">
+          <div class="progress-header">
+            <span class="progress-label">Progress</span>
+            <span class="progress-percentage" id="progressPercentage">0%</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <div class="progress-completion hidden" id="progressCompletion">
+            <svg class="completion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+            </svg>
+            <span class="completion-text">Analysis Complete!</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Results Section -->
+    <section class="results-section hidden" id="resultsSection">
+      <div class="results-container">
+            <div class="results-header">
+              <div class="results-title-container">
+                <p class="results-mixtape-name" id="mixtapeName">Mixtape</p>
+                <h2 class="results-title"><span id="trackCount">0</span> Identified Tracks</h2>
+              </div>
+              <div class="header-actions">
+                <button class="export-button" id="exportTextButton" title="Export as text file">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                  </svg>
+                  Export TXT
+                </button>
+                <button class="export-button spotify-export" id="exportSpotifyButton" title="Create Spotify playlist">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/>
+                  </svg>
+                  Spotify Playlist
+                </button>
+                <button class="new-analysis-button" id="newAnalysisButton">New Analysis</button>
+              </div>
+            </div>
+
+            <!-- Confidence Filter -->
+            <div class="confidence-filter">
+              <span class="filter-label">Confidence:</span>
+              <button class="filter-button active" data-filter="all">All Finds</button>
+              <button class="filter-button" data-filter="high-medium">High + Medium</button>
+              <button class="filter-button" data-filter="high">High Only</button>
+            </div>
+
+          <div class="results-list" id="resultsList">
+            <!-- Results will be dynamically inserted here -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Progress Bar -->
+    <aside class="bottom-progress-bar" id="progressSidebar">
+      <div class="bottom-progress-content">
+        <div class="progress-info">
+          <div class="progress-spinner-wrapper">
+            <div class="spinner"></div>
+          </div>
+          <div class="progress-text-wrapper">
+            <p class="progress-status-text" id="sidebarStatus">Processing...</p>
+          </div>
+        </div>
+        
+        <div class="progress-indicators">
+          <!-- Step Indicators -->
+          <div class="step-indicators" id="stepIndicators">
+            <div class="step-indicator" data-step="segmenting">
+              <span class="step-icon">🔪</span>
+              <span class="step-label">Segmenting</span>
+            </div>
+            <div class="step-indicator" data-step="fingerprinting">
+              <span class="step-icon">🔍</span>
+              <span class="step-label">Fingerprinting</span>
+            </div>
+            <div class="step-indicator" data-step="matching">
+              <span class="step-icon">✓</span>
+              <span class="step-label">Matching</span>
+            </div>
+          </div>
+          
+          <!-- Progress Bar -->
+          <div class="progress-wrapper">
+            <div class="progress-header">
+              <span class="progress-label">Progress</span>
+              <span class="progress-percentage" id="progressPercentage">0%</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-completion hidden" id="progressCompletion">
+              <svg class="completion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+              </svg>
+              <span class="completion-text">Complete!</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Error Section -->
+    <section class="error-section hidden" id="errorSection">
+      <div class="error-container">
+        <svg class="error-icon" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+          <path d="M12 8V12M12 16H12.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <h2 class="error-title">Something went wrong</h2>
+        <p class="error-message" id="errorMessage">Please try again</p>
+        <button class="retry-button" id="retryButton">Try Again</button>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <p>Powered by ACRCloud, AudD, Shazam & Spotify</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
