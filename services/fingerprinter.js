@@ -77,7 +77,7 @@ class Fingerprinter {
 
   async identifyParallel(audioFilePath, options = {}) {
     const timeout = options.timeout || 15000;
-    const useParallel = options.parallel !== false;
+    const useParallel = options.parallel === true; // Changed to sequential fallback by default
 
     const withTimeout = (promise, ms, serviceName) => {
       return Promise.race([
@@ -278,8 +278,7 @@ class Fingerprinter {
       );
       
       const secondResult = await this.identifyParallel(enhancedChunk, {
-        timeout: 20000,
-        parallel: true
+        timeout: 20000
       });
       
       if (fs.existsSync(enhancedChunk)) {

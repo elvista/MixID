@@ -107,30 +107,55 @@ app.post('/api/process-link', async (req, res) => {
       try {
         let result;
         if (type === 'youtube') {
+          console.log(`Attempting to download YouTube: ${url}`);
           result = await audioProcessor.downloadYouTube(url);
         } else if (type === 'soundcloud') {
+          console.log(`Attempting to download SoundCloud: ${url}`);
           result = await audioProcessor.downloadSoundCloud(url);
+        } else if (type === 'mixcloud') {
+          console.log(`Attempting to download Mixcloud: ${url}`);
+          result = await audioProcessor.downloadMixcloud(url);
         } else {
           throw new Error('Invalid source type');
         }
         
         if (!result || !result.filePath) {
-          throw new Error('Failed to download audio');
+          throw new Error('Failed to download audio - no file path returned');
         }
         
         filePath = result.filePath;
         mixtapeName = result.title || mixtapeName;
         mixtapeNames.set(sessionId, mixtapeName);
         
+        console.log(`Successfully downloaded: ${mixtapeName}`);
         await processAudioFileStreaming(filePath, sessionId, mixtapeName);
       } catch (error) {
-        console.error('Background processing error:', error);
+        console.error(`Download/Processing error (${type}):`, error.message);
+        console.error('Full error:', error.stack);
+        
+        // Send detailed error message to client
+        let userFriendlyError = error.message;
+        
+        // Add helpful context based on the error
+        if (error.message.includes('yt-dlp') || error.message.includes('youtube-dl')) {
+          userFriendlyError += ' Please ensure yt-dlp is installed and updated: brew install yt-dlp';
+        } else if (error.message.includes('FFmpeg') || error.message.includes('ffmpeg')) {
+          userFriendlyError += ' Please ensure FFmpeg is installed: brew install ffmpeg';
+        }
         
         if (activeSessions.has(sessionId)) {
           const clients = activeSessions.get(sessionId);
           clients.forEach(client => {
             try {
-              client.write(`data: ${JSON.stringify({ type: 'error', error: error.message })}\n\n`);
+              client.write(`data: ${JSON.stringify({ 
+                type: 'error', 
+                error: userFriendlyError,
+                details: {
+                  source: type,
+                  url: url,
+                  timestamp: new Date().toISOString()
+                }
+              })}\n\n`);
             } catch (err) {}
           });
         }
@@ -198,6 +223,7 @@ async function processAudioFileStreaming(filePath, sessionId, mixtapeName = 'Mix
   try {
     const duration = await audioProcessor.getAudioDuration(filePath);
     const detections = [];
+    const sentSongs = new Set(); // Track songs we've already sent to avoid duplicates
     let totalSamplesProcessed = 0;
 
     sendUpdate({ type: 'init', duration, pass: 1, mixtapeName });
@@ -250,10 +276,16 @@ async function processAudioFileStreaming(filePath, sessionId, mixtapeName = 'Mix
             pass: 1,
             verified: false
           });
-          sendUpdate({
-            type: 'song',
-            song: { ...result.value, timestamp: formatTimestamp(sample.time), pass: 1 }
-          });
+          
+          // Only send song event if we haven't sent this song before
+          const songKey = normalizeTrackInfo(result.value.artist, result.value.title);
+          if (!sentSongs.has(songKey)) {
+            sentSongs.add(songKey);
+            sendUpdate({
+              type: 'song',
+              song: { ...result.value, timestamp: formatTimestamp(sample.time), pass: 1 }
+            });
+          }
         }
       });
     }
@@ -326,10 +358,16 @@ async function processAudioFileStreaming(filePath, sessionId, mixtapeName = 'Mix
             pass: 2,
             verified: false
           });
-          sendUpdate({
-            type: 'song',
-            song: { ...result.value, timestamp: formatTimestamp(sample.time), pass: 2 }
-          });
+          
+          // Only send song event if we haven't sent this song before
+          const songKey = normalizeTrackInfo(result.value.artist, result.value.title);
+          if (!sentSongs.has(songKey)) {
+            sentSongs.add(songKey);
+            sendUpdate({
+              type: 'song',
+              song: { ...result.value, timestamp: formatTimestamp(sample.time), pass: 2 }
+            });
+          }
         }
       });
     }
@@ -463,12 +501,16 @@ async function processSample(filePath, startTime, duration, sendUpdate, segmentI
       });
     }
     
-    const useEnhanced = options.enhanced || segmentInfo.pass >= 3;
+    // Enable noise cancellation for all passes
+    const useEnhanced = true;
+    const enhanceOptions = {
+      removeNoise: true, // Always apply noise reduction
+      boost: options.boost || (segmentInfo.pass >= 3 ? 1.3 : 1.0),
+      aggressiveNoise: segmentInfo.pass >= 3 // More aggressive for verification pass
+    };
     
     if (useEnhanced) {
-      chunkPath = await audioProcessor.extractChunkEnhanced(filePath, startTime, duration, {
-        boost: options.boost || 1.3
-      });
+      chunkPath = await audioProcessor.extractChunkEnhanced(filePath, startTime, duration, enhanceOptions);
     } else {
       chunkPath = await audioProcessor.extractChunk(filePath, startTime, duration);
     }
@@ -485,7 +527,6 @@ async function processSample(filePath, startTime, duration, sendUpdate, segmentI
     }
     
     let result = await fingerprinter.identifyWithConfidence(chunkPath, {
-      parallel: true,
       timeout: 15000
     });
     
@@ -875,7 +916,45 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: error.message || 'Internal server error' });
 });
 
+// Check for required dependencies
+const { execSync } = require('child_process');
+
+function checkDependency(command, name) {
+  try {
+    // Try using 'which' to find the command first
+    execSync(`which ${command}`, { 
+      stdio: 'pipe',
+      shell: '/bin/zsh'
+    });
+    console.log(`✓ ${name} is installed`);
+    return true;
+  } catch (error) {
+    console.error(`✗ ${name} is NOT installed`);
+    return false;
+  }
+}
+
 app.listen(PORT, () => {
-  console.log(`MixtapeID server running on http://localhost:${PORT}`);
-  console.log('Make sure FFmpeg is installed and API credentials are set in .env file');
+  console.log(`\n🎵 MixtapeID server running on http://localhost:${PORT}\n`);
+  
+  console.log('Checking dependencies...');
+  const ffmpegOk = checkDependency('ffmpeg', 'FFmpeg');
+  const ytdlpOk = checkDependency('yt-dlp', 'yt-dlp');
+  
+  console.log('');
+  if (!ffmpegOk) {
+    console.log('⚠️  FFmpeg not found. Audio processing will not work.');
+    console.log('   Install: brew install ffmpeg\n');
+  }
+  if (!ytdlpOk) {
+    console.log('⚠️  yt-dlp not found. YouTube/Mixcloud downloads will not work.');
+    console.log('   Install: brew install yt-dlp\n');
+  }
+  
+  if (ffmpegOk && ytdlpOk) {
+    console.log('✅ All dependencies are installed!\n');
+  }
+  
+  console.log('Make sure API credentials are set in .env file');
+  console.log('');
 });

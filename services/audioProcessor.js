@@ -64,30 +64,107 @@ class AudioProcessor {
 
   async downloadYouTube(url) {
     try {
-      const outputPath = path.join('temp', `youtube-${Date.now()}.mp3`);
+      console.log('Starting YouTube download:', url);
+      const timestamp = Date.now();
+      const tempDir = 'temp';
       
-      await youtubedl(url, {
-        extractAudio: true,
-        audioFormat: 'mp3',
-        audioQuality: 0,
-        output: outputPath,
-        noPlaylist: true,
-        preferFreeFormats: true
-      });
+      // Ensure temp directory exists
+      if (!fs.existsSync(tempDir)) {
+        fs.mkdirSync(tempDir, { recursive: true });
+      }
       
-      const metadata = await youtubedl(url, {
-        dumpSingleJson: true,
-        noPlaylist: true,
-        noWarnings: true,
-        preferFreeFormats: true
-      });
+      // First, get metadata to check if video exists
+      let metadata;
+      try {
+        console.log('Fetching YouTube metadata...');
+        metadata = await youtubedl(url, {
+          dumpSingleJson: true,
+          noPlaylist: true,
+          noWarnings: true,
+          skipDownload: true,
+          quiet: true
+        });
+        console.log('✓ YouTube metadata retrieved:', metadata.title);
+      } catch (metadataError) {
+        console.error('Failed to retrieve YouTube metadata:', metadataError.message);
+        throw new Error('Cannot access this YouTube video. It may be private, age-restricted, or the URL is invalid.');
+      }
       
-      const videoTitle = metadata.title || 'YouTube Video';
+      // Use simpler direct output path for MP3
+      const outputPath = path.join(tempDir, `youtube-${timestamp}.mp3`);
       
-      return { filePath: outputPath, title: videoTitle };
+      // Download and extract audio with more reliable options
+      try {
+        console.log('Starting audio download and extraction...');
+        await youtubedl(url, {
+          output: outputPath,
+          extractAudio: true,
+          audioFormat: 'mp3',
+          audioQuality: 0,
+          noPlaylist: true,
+          format: 'bestaudio[ext=m4a]/bestaudio/best',
+          noCheckCertificates: true,
+          noWarnings: true,
+          preferFreeFormats: true,
+          addMetadata: true,
+          embedThumbnail: false
+        });
+        
+        console.log('✓ Download command completed');
+      } catch (downloadError) {
+        console.error('YouTube download command failed:', downloadError.message);
+        console.error('Download error stack:', downloadError.stack);
+        
+        // More specific error message
+        if (downloadError.message.includes('yt-dlp') || downloadError.message.includes('not found')) {
+          throw new Error('yt-dlp is not installed or not in PATH. Install with: brew install yt-dlp');
+        } else if (downloadError.message.includes('ffmpeg') || downloadError.message.includes('avconv')) {
+          throw new Error('FFmpeg is not installed or not in PATH. Install with: brew install ffmpeg');
+        } else {
+          throw new Error(`Download failed: ${downloadError.message}`);
+        }
+      }
+      
+      // Wait a moment for file system to sync
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Find the downloaded file
+      if (fs.existsSync(outputPath)) {
+        console.log('✓ YouTube download complete:', outputPath);
+        return { filePath: outputPath, title: metadata.title || 'YouTube Video' };
+      }
+      
+      // Check for any files with our timestamp
+      console.log('Expected file not found, searching for alternatives...');
+      const files = fs.readdirSync(tempDir);
+      const possibleFiles = files
+        .filter(f => f.includes(`youtube-${timestamp}`))
+        .map(f => path.join(tempDir, f));
+      
+      console.log('Found files:', possibleFiles);
+      
+      if (possibleFiles.length > 0) {
+        const actualFile = possibleFiles[0];
+        console.log('✓ Found downloaded file:', actualFile);
+        
+        // Convert to MP3 if needed
+        if (!actualFile.endsWith('.mp3')) {
+          console.log('Converting to MP3...');
+          const mp3Path = await this.convertToMP3(actualFile);
+          return { filePath: mp3Path, title: metadata.title || 'YouTube Video' };
+        }
+        
+        return { filePath: actualFile, title: metadata.title || 'YouTube Video' };
+      }
+      
+      throw new Error('Download completed but output file not found. This may be a permissions issue or disk space problem.');
+      
     } catch (error) {
       console.error('YouTube download error:', error.message);
-      throw new Error('Failed to download from YouTube. Please check the URL and try again.');
+      console.error('Full error stack:', error.stack);
+      
+      // Return the original error or provide more context
+      throw error;
     }
   }
 
@@ -133,11 +210,87 @@ class AudioProcessor {
     });
   }
 
+  async downloadMixcloud(url) {
+    try {
+      console.log('Starting Mixcloud download:', url);
+      const timestamp = Date.now();
+      const outputTemplate = path.join('temp', `mixcloud-${timestamp}.%(ext)s`);
+      
+      // First, get metadata
+      let metadata;
+      try {
+        metadata = await youtubedl(url, {
+          dumpSingleJson: true,
+          noPlaylist: true,
+          noWarnings: true,
+          skipDownload: true
+        });
+        console.log('Mixcloud metadata retrieved:', metadata.title);
+      } catch (metadataError) {
+        console.error('Failed to retrieve Mixcloud metadata:', metadataError.message);
+        throw new Error('Cannot access this Mixcloud track. Please check the URL.');
+      }
+      
+      // Download and extract audio
+      try {
+        await youtubedl(url, {
+          extractAudio: true,
+          audioFormat: 'mp3',
+          audioQuality: 0,
+          output: outputTemplate,
+          noPlaylist: true,
+          format: 'bestaudio/best',
+          postprocessorArgs: [
+            '-ar', '44100',
+            '-ac', '2'
+          ]
+        });
+      } catch (downloadError) {
+        console.error('Mixcloud download failed:', downloadError.message);
+        throw new Error('Failed to download from Mixcloud. The mix may be restricted or unavailable.');
+      }
+      
+      // Find the downloaded file
+      const expectedPath = path.join('temp', `mixcloud-${timestamp}.mp3`);
+      
+      if (!fs.existsSync(expectedPath)) {
+        const possibleFiles = fs.readdirSync('temp')
+          .filter(f => f.startsWith(`mixcloud-${timestamp}`))
+          .map(f => path.join('temp', f));
+        
+        if (possibleFiles.length > 0) {
+          const actualFile = possibleFiles[0];
+          console.log(`Found downloaded file: ${actualFile}`);
+          
+          if (!actualFile.endsWith('.mp3')) {
+            console.log('Converting to MP3...');
+            const mp3Path = await this.convertToMP3(actualFile);
+            return { filePath: mp3Path, title: metadata.title || 'Mixcloud Mix' };
+          }
+          
+          return { filePath: actualFile, title: metadata.title || 'Mixcloud Mix' };
+        }
+        
+        throw new Error('Downloaded file not found. Download may have failed.');
+      }
+      
+      console.log('Mixcloud download complete:', expectedPath);
+      return { filePath: expectedPath, title: metadata.title || 'Mixcloud Mix' };
+      
+    } catch (error) {
+      console.error('Mixcloud download error:', error.message);
+      console.error('Full error:', error);
+      throw new Error(`Failed to download from Mixcloud: ${error.message}`);
+    }
+  }
+
   async downloadAudio(url, type) {
     if (type === 'youtube') {
       return await this.downloadYouTube(url);
     } else if (type === 'soundcloud') {
       return await this.downloadSoundCloud(url);
+    } else if (type === 'mixcloud') {
+      return await this.downloadMixcloud(url);
     } else {
       throw new Error('Unsupported audio source type');
     }
@@ -299,8 +452,24 @@ class AudioProcessor {
       const filters = [];
       
       if (options.removeNoise !== false) {
-        filters.push('highpass=f=100');
-        filters.push('lowpass=f=8000');
+        // Advanced noise reduction using FFmpeg's afftdn (adaptive FFT denoising)
+        // This removes background noise while preserving music quality
+        filters.push('afftdn=nf=-25:tn=1');
+        
+        // Highpass filter to remove rumble and low-frequency noise
+        filters.push('highpass=f=80');
+        
+        // Lowpass filter to remove high-frequency hiss
+        filters.push('lowpass=f=16000');
+        
+        // Remove DC offset which can cause clicks and pops
+        filters.push('highpass=f=20');
+      }
+      
+      if (options.aggressiveNoise) {
+        // More aggressive noise reduction for very noisy recordings
+        filters.push('afftdn=nf=-20:tn=1:tr=1');
+        filters.push('anlmdn=s=0.00001:p=0.002:r=0.002:m=15');
       }
       
       if (options.normalize !== false) {
@@ -324,6 +493,46 @@ class AudioProcessor {
       }
       
       command
+        .output(outputPath)
+        .on('end', () => resolve(outputPath))
+        .on('error', reject)
+        .run();
+    });
+  }
+
+  async applyNoiseReduction(inputPath, options = {}) {
+    return new Promise((resolve, reject) => {
+      const timestamp = Date.now();
+      const outputPath = path.join('temp', `denoised-${timestamp}.mp3`);
+
+      const filters = [];
+      
+      // Adaptive FFT denoising - removes background noise
+      const noiseFloor = options.noiseFloor || -25;
+      filters.push(`afftdn=nf=${noiseFloor}:tn=1:tr=1`);
+      
+      // High-pass filter to remove low-frequency rumble
+      filters.push('highpass=f=80');
+      
+      // Low-pass filter to remove high-frequency hiss  
+      filters.push('lowpass=f=16000');
+      
+      // Dynamic audio normalizer
+      if (options.normalize !== false) {
+        filters.push('dynaudnorm=f=150:g=15:p=0.95');
+      }
+      
+      // Optional aggressive mode for very noisy sources
+      if (options.aggressive) {
+        filters.push('anlmdn=s=0.00001:p=0.002:r=0.002:m=15');
+      }
+
+      ffmpeg(inputPath)
+        .audioFilters(filters)
+        .audioCodec('libmp3lame')
+        .audioBitrate('192k')
+        .audioChannels(2)
+        .audioFrequency(44100)
         .output(outputPath)
         .on('end', () => resolve(outputPath))
         .on('error', reject)

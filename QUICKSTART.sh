@@ -31,8 +31,29 @@ else
 fi
 echo ""
 
+# Check for yt-dlp
+echo "4. Checking for yt-dlp (for YouTube/Mixcloud downloads)..."
+if command -v yt-dlp &> /dev/null; then
+  echo "✓ yt-dlp is installed"
+  yt-dlp --version
+else
+  echo "⚠️  yt-dlp not found"
+  echo "  YouTube/Mixcloud downloads will not work without yt-dlp"
+  echo "  Install with:"
+  echo "  macOS: brew install yt-dlp"
+  echo "  Linux: pip install yt-dlp"
+  echo "  Or: https://github.com/yt-dlp/yt-dlp/releases"
+  echo ""
+  echo "  Continue anyway? (y/n)"
+  read -r response
+  if [[ ! "$response" =~ ^[Yy]$ ]]; then
+    exit 1
+  fi
+fi
+echo ""
+
 # Create .env file if it doesn't exist
-echo "4. Setting up environment file..."
+echo "5. Setting up environment file..."
 if [ ! -f .env ]; then
   cp .env.example .env
   echo "✓ Created .env file"
@@ -43,7 +64,7 @@ fi
 echo ""
 
 # Create necessary directories
-echo "5. Creating directories..."
+echo "6. Creating directories..."
 mkdir -p uploads temp
 echo "✓ Created uploads and temp directories"
 echo ""

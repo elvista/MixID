@@ -13,23 +13,23 @@
       <div class="hero-content">
         <h1 class="hero-title">MixtapeID</h1>
         <p class="hero-subtitle">Identify every track in your mixtape</p>
-        <p class="hero-description">Upload an MP3 or paste a YouTube link to discover all the songs with timestamps and Spotify links</p>
+        <p class="hero-description">Upload an MP3 or paste a YouTube, SoundCloud, or Mixcloud link to discover all the songs with timestamps and Spotify links</p>
       </div>
     </header>
 
     <!-- Upload Section -->
     <section class="upload-section" id="uploadSection">
       <div class="upload-container">
+        <h3 class="section-title main-section-title">🎵 Process Mixtape</h3>
         <!-- URL Input Section (Top) -->
         <div class="url-section">
-          <h3 class="section-title">Processing from URL</h3>
-          <p class="section-subtitle">Automatically detects YouTube or SoundCloud links</p>
+          <p class="section-subtitle">Automatically detects YouTube, SoundCloud, or Mixcloud links</p>
           <div class="link-input-container">
             <input 
               type="text" 
               class="link-input" 
               id="urlInput" 
-              placeholder="https://youtube.com/... or https://soundcloud.com/..."
+              placeholder="Paste from YouTube, SoundCloud and Mixcloud URL"
             >
             <button class="process-button" id="processButton">
               <span>Analyze</span>
@@ -38,7 +38,6 @@
               </svg>
             </button>
           </div>
-        </div>
 
         <!-- Divider -->
         <div class="divider">
@@ -47,18 +46,66 @@
 
         <!-- File Upload Section (Bottom) -->
         <div class="file-section">
-          <h3 class="section-title">Upload File</h3>
           <div class="upload-area" id="uploadArea">
             <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
             </svg>
-            <p class="upload-text">Drag and drop your MP3 file here</p>
-            <p class="upload-subtext">or</p>
-            <button class="upload-button" id="uploadButton">Choose File</button>
+            <p class="upload-text">Drag and drop your MP3 file here or click to browse</p>
             <input type="file" id="fileInput" accept=".mp3,.wav,.m4a" hidden>
             <p class="upload-info">Supports MP3, WAV, M4A up to 500MB</p>
           </div>
+        </div>          
+
+          <!-- How It Works -->
+          <div class="how-it-works-inline">
+            <h4 class="how-title">⚡ How It Works</h4>
+            <div class="tech-steps">
+              <div class="tech-step">
+                <span class="step-num">1</span>
+                <div class="step-content">
+                  <strong>Download & Prepare</strong>
+                  <span>We extract the audio from your link, apply advanced noise cancellation, and convert it to high-quality format. Works with files up to 500MB.</span>
+                </div>
+              </div>
+              <div class="tech-step">
+                <span class="step-num">2</span>
+                <div class="step-content">
+                  <strong>Smart Analysis</strong>
+                  <span>Our AI analyzes your mix in 3 passes with noise reduction: Quick scan → Fill in gaps → Verify results. Each pass gets smarter about finding missed tracks.</span>
+                </div>
+              </div>
+              <div class="tech-step">
+                <span class="step-num">3</span>
+                <div class="step-content">
+                  <strong>Smart Fallback Detection</strong>
+                  <span>Each sample is checked with ACRCloud first. If it fails, we try AudD. If that fails too, we use Shazam. This ensures the highest accuracy.</span>
+                </div>
+              </div>
+              <div class="tech-step">
+                <span class="step-num">4</span>
+                <div class="step-content">
+                  <strong>Smart Results</strong>
+                  <span>Results appear in real-time as songs are found. We automatically remove duplicates and boost confidence when patterns match.</span>
+                </div>
+              </div>
+            </div>
+            <div class="stats-banner">
+              <div class="stat-item">
+                <span class="stat-value">85-92%</span>
+                <span class="stat-label">Success Rate</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-value">~10 min</span>
+                <span class="stat-label">Average Time</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-value">3 Services</span>
+                <span class="stat-label">Fallback Chain</span>
+              </div>
+            </div>
+          </div>
         </div>
+
       </div>
     </section>
 

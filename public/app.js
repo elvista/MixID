@@ -5,7 +5,6 @@ const errorSection = document.getElementById('errorSection');
 
 const uploadArea = document.getElementById('uploadArea');
 const fileInput = document.getElementById('fileInput');
-const uploadButton = document.getElementById('uploadButton');
 
 const urlInput = document.getElementById('urlInput');
 const processButton = document.getElementById('processButton');
@@ -23,10 +22,6 @@ const errorMessage = document.getElementById('errorMessage');
 const retryButton = document.getElementById('retryButton');
 
 function initializeEventListeners() {
-  uploadButton.addEventListener('click', () => {
-    fileInput.click();
-  });
-
   fileInput.addEventListener('change', (e) => {
     if (e.target.files.length > 0) {
       handleFileUpload(e.target.files[0]);
@@ -51,10 +46,8 @@ function initializeEventListeners() {
     }
   });
 
-  uploadArea.addEventListener('click', (e) => {
-    if (e.target === uploadArea || e.target.classList.contains('upload-text')) {
-      fileInput.click();
-    }
+  uploadArea.addEventListener('click', () => {
+    fileInput.click();
   });
 
   processButton.addEventListener('click', () => {
@@ -64,7 +57,7 @@ function initializeEventListeners() {
       if (type) {
         handleLinkProcessing(url, type);
       } else {
-        showError('Invalid URL. Please enter a YouTube or SoundCloud link.');
+        showError('Invalid URL. Please enter a YouTube, SoundCloud, or Mixcloud link.');
       }
     }
   });
@@ -82,6 +75,9 @@ function detectUrlType(url) {
   }
   if (url.includes('soundcloud.com')) {
     return 'soundcloud';
+  }
+  if (url.includes('mixcloud.com')) {
+    return 'mixcloud';
   }
   return null;
 }
@@ -355,10 +351,15 @@ function handleStreamUpdate(data) {
       
     case 'final-track':
       updateTrackInList(data.track);
+      // Re-sort after each final track update to maintain order
+      sortTracksByTimestamp();
       break;
       
     case 'complete':
       updateProgress(100, `Complete! Found ${data.totalSongs} tracks (${data.totalSamples} samples analyzed)`, data.totalSongs, data.totalSongs);
+      
+      // Sort all tracks by timestamp before showing final results
+      sortTracksByTimestamp();
       
       applyConfidenceFilter();
       
@@ -387,7 +388,13 @@ function handleStreamUpdate(data) {
       break;
       
     case 'error':
-      showError(data.error);
+      // Show error in progress bar section instead of error page
+      if (progressSidebar && progressSidebar.style.display !== 'none') {
+        displayErrorInProgressBar(data);
+      } else {
+        showError(typeof data.error === 'string' ? data.error : data.error || 'An error occurred');
+      }
+      
       if (currentEventSource) {
         try {
           currentEventSource.close();
@@ -396,6 +403,53 @@ function handleStreamUpdate(data) {
       }
       break;
   }
+}
+
+function displayErrorInProgressBar(errorData) {
+  const errorMessage = typeof errorData === 'string' ? errorData : errorData.error || 'An error occurred';
+  const errorDetails = errorData.details || null;
+  
+  // Build error details HTML
+  let detailsHtml = '';
+  if (errorDetails) {
+    detailsHtml = '<div class="error-technical-details">';
+    if (errorDetails.source) {
+      detailsHtml += `<span><strong>Source:</strong> ${errorDetails.source}</span>`;
+    }
+    if (errorDetails.url) {
+      detailsHtml += `<span><strong>URL:</strong> ${errorDetails.url}</span>`;
+    }
+    detailsHtml += '</div>';
+  }
+  
+  // Replace entire progress bar content with full-width error
+  const progressContent = document.querySelector('.bottom-progress-content');
+  if (progressContent) {
+    progressContent.innerHTML = `
+      <div class="progress-error-fullwidth">
+        <svg class="error-icon-large" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 8V12M12 16H12.01"/>
+        </svg>
+        <div class="error-content">
+          <h3 class="error-title-large">Processing Failed</h3>
+          <p class="error-message-large">${escapeHtml(errorMessage)}</p>
+          ${detailsHtml}
+          <div class="error-actions">
+            <button class="retry-button-small" onclick="location.reload()">Try Again</button>
+            <button class="back-button-small" onclick="document.getElementById('uploadSection').classList.remove('hidden'); document.getElementById('progressSidebar').style.display='none';">Back to Upload</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  
+  // Keep progress bar visible with error
+  setTimeout(() => {
+    if (progressSidebar) {
+      progressSidebar.style.display = 'block';
+    }
+  }, 100);
 }
 
 function updateProgress(percentage, status, current, total) {
@@ -449,11 +503,31 @@ function updateStepIndicators(currentStep) {
   });
 }
 
+function normalizeTrackId(artist, title) {
+  // More robust normalization to catch duplicates
+  const normalize = (str) => {
+    if (!str) return '';
+    return str
+      .toLowerCase()
+      .replace(/\(.*?\)/g, '') // Remove parentheses content
+      .replace(/\[.*?\]/g, '') // Remove brackets content
+      .replace(/feat\.|ft\.|featuring/gi, '') // Remove featuring
+      .replace(/&/g, 'and')
+      .replace(/[^a-z0-9]/g, '') // Remove all non-alphanumeric
+      .trim();
+  };
+  
+  return `${normalize(artist)}-${normalize(title)}`;
+}
+
 function addSongToList(song) {
-  const trackId = `${song.artist}-${song.title}`.toLowerCase().replace(/\s+/g, '-');
+  const trackId = normalizeTrackId(song.artist, song.title);
+  
+  // Check if this exact song already exists
   const existingItem = resultsList.querySelector(`[data-track-id="${trackId}"]`);
   
   if (existingItem) {
+    // Song already in list - just update if confidence is higher
     const existingConfidenceBadge = existingItem.querySelector('.confidence-badge');
     let existingConfidence = 0;
     if (existingConfidenceBadge) {
@@ -462,25 +536,42 @@ function addSongToList(song) {
     
     const newConfidence = song.confidence || 0.5;
     if (newConfidence > existingConfidence) {
+      // Update artist line with Album, Key, and BPM
+      const artistDiv = existingItem.querySelector('.result-artist');
+      if (artistDiv && (song.album || song.key || song.bpm)) {
+        const artistParts = [`<span class="artist-name">${escapeHtml(song.artist)}</span>`];
+        
+        if (song.album) {
+          artistParts.push(`<span class="album-badge">${escapeHtml(song.album)}</span>`);
+        }
+        if (song.key) {
+          const keyBadge = `<span class="key-badge">🎹 ${escapeHtml(song.key)}</span>`;
+          artistParts.push(keyBadge);
+        }
+        if (song.bpm) {
+          const bpmBadge = `<span class="bpm-badge">🎵 ${Math.round(song.bpm)} BPM</span>`;
+          artistParts.push(bpmBadge);
+        }
+        
+        artistDiv.innerHTML = artistParts.join('<span class="artist-separator">•</span>');
+      }
+      
       const metaDiv = existingItem.querySelector('.result-meta');
       if (metaDiv) {
         const confidenceBadge = `<span class="confidence-badge confidence-${getConfidenceLevel(newConfidence)}">${Math.round(newConfidence * 100)}%</span>`;
         const passBadge = song.pass ? `<span class="pass-badge">Pass ${song.pass}</span>` : '';
-        const bpmBadge = song.bpm ? `<span class="bpm-badge">🎵 ${Math.round(song.bpm)} BPM</span>` : '';
-        const keyBadge = song.key ? `<span class="key-badge">🎹 ${escapeHtml(song.key)}</span>` : '';
         
         metaDiv.innerHTML = `
           <span class="service-badge">${escapeHtml(song.service)}</span>
           ${confidenceBadge}
           ${passBadge}
-          ${bpmBadge}
-          ${keyBadge}
           <span class="merge-badge">✓ Confirmed</span>
-          ${song.album ? `<span>• ${escapeHtml(song.album)}</span>` : ''}
         `;
       }
     }
-    return;
+    
+    console.log(`Duplicate detected: ${song.artist} - ${song.title} (Pass ${song.pass})`);
+    return; // Don't add duplicate
   }
   
   currentSongs.push(song);
@@ -504,18 +595,30 @@ function addSongToList(song) {
   const bpmBadge = song.bpm ? `<span class="bpm-badge">🎵 ${Math.round(song.bpm)} BPM</span>` : '';
   const keyBadge = song.key ? `<span class="key-badge">🎹 ${escapeHtml(song.key)}</span>` : '';
   
+  // Build artist line with Album, Key, and BPM inline
+  const artistParts = [`<span class="artist-name">${escapeHtml(song.artist)}</span>`];
+  
+  if (song.album) {
+    artistParts.push(`<span class="album-badge">${escapeHtml(song.album)}</span>`);
+  }
+  if (song.key) {
+    artistParts.push(keyBadge);
+  }
+  if (song.bpm) {
+    artistParts.push(bpmBadge);
+  }
+  
+  const artistWithBadges = artistParts.join('<span class="artist-separator">•</span>');
+  
   resultItem.innerHTML = `
     <div class="result-timestamp">${escapeHtml(song.timestamp)}</div>
     <div class="result-info">
       <div class="result-title">${escapeHtml(song.title)}</div>
-      <div class="result-artist">${escapeHtml(song.artist)}</div>
+      <div class="result-artist">${artistWithBadges}</div>
       <div class="result-meta">
         <span class="service-badge">${escapeHtml(song.service)}</span>
         ${confidenceBadge}
         ${passBadge}
-        ${bpmBadge}
-        ${keyBadge}
-        ${song.album ? `<span>• ${escapeHtml(song.album)}</span>` : ''}
         ${song.repeated ? `<span class="repeat-badge">🔁 Played again</span>` : ''}
       </div>
     </div>
@@ -541,10 +644,30 @@ function parseTimestamp(timestamp) {
 }
 
 function updateTrackInList(track) {
-  const trackId = `${track.artist}-${track.title}`.toLowerCase().replace(/\s+/g, '-');
+  const trackId = normalizeTrackId(track.artist, track.title);
   const existingItem = resultsList.querySelector(`[data-track-id="${trackId}"]`);
   
   if (existingItem) {
+    // Update artist line with Album, Key, and BPM
+    const artistDiv = existingItem.querySelector('.result-artist');
+    if (artistDiv && (track.album || track.key || track.bpm)) {
+      const artistParts = [`<span class="artist-name">${escapeHtml(track.artist)}</span>`];
+      
+      if (track.album) {
+        artistParts.push(`<span class="album-badge">${escapeHtml(track.album)}</span>`);
+      }
+      if (track.key) {
+        const keyBadge = `<span class="key-badge">🎹 ${escapeHtml(track.key)}</span>`;
+        artistParts.push(keyBadge);
+      }
+      if (track.bpm) {
+        const bpmBadge = `<span class="bpm-badge">🎵 ${Math.round(track.bpm)} BPM</span>`;
+        artistParts.push(bpmBadge);
+      }
+      
+      artistDiv.innerHTML = artistParts.join('<span class="artist-separator">•</span>');
+    }
+    
     const metaDiv = existingItem.querySelector('.result-meta');
     if (metaDiv) {
       const confidenceBadge = track.confidence ? 
@@ -556,18 +679,13 @@ function updateTrackInList(track) {
       }
       
       const durationText = track.duration ? `${Math.floor(track.duration / 60)}:${String(Math.floor(track.duration % 60)).padStart(2, '0')}` : '';
-      const bpmBadge = track.bpm ? `<span class="bpm-badge">🎵 ${Math.round(track.bpm)} BPM</span>` : '';
-      const keyBadge = track.key ? `<span class="key-badge">🎹 ${escapeHtml(track.key)}</span>` : '';
       
       metaDiv.innerHTML = `
         <span class="service-badge">${escapeHtml(track.service)}</span>
         ${confidenceBadge}
         ${warningBadge}
         ${track.verified ? '<span class="verified-badge">✓ Verified</span>' : ''}
-        ${bpmBadge}
-        ${keyBadge}
         ${durationText ? `<span>• ${durationText}</span>` : ''}
-        ${track.album ? `<span>• ${escapeHtml(track.album)}</span>` : ''}
         ${track.repeated ? `<span class="repeat-badge">🔁 Played again</span>` : ''}
       `;
     }
@@ -579,6 +697,26 @@ function getConfidenceLevel(confidence) {
   if (confidence >= 0.8) return 'high';
   if (confidence >= 0.6) return 'medium';
   return 'low';
+}
+
+// Sort all tracks by timestamp
+function sortTracksByTimestamp() {
+  const items = Array.from(resultsList.querySelectorAll('.result-item'))
+    .filter(item => !item.classList.contains('processing-indicator'));
+  
+  // Sort by timestamp (stored as data attribute in seconds)
+  items.sort((a, b) => {
+    const timeA = parseInt(a.dataset.timestamp) || 0;
+    const timeB = parseInt(b.dataset.timestamp) || 0;
+    return timeA - timeB;
+  });
+  
+  // Clear and re-append in sorted order
+  items.forEach(item => {
+    resultsList.appendChild(item);
+  });
+  
+  console.log(`Sorted ${items.length} tracks by timestamp`);
 }
 
 function showError(message) {
