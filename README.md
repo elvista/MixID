@@ -1,6 +1,8 @@
 # MixtapeID
 
-A beautiful, Apple-inspired web application for identifying songs in mixtapes using audio fingerprinting.
+A vibe-coded web-app for identifying songs in mixtapes using audio fingerprinting.
+
+DEMO: https://www.loom.com/share/b485e5d04b4246a4847a765f8f39883d 
 
 ## Features
 
@@ -132,7 +134,7 @@ If you get "Failed to download from YouTube" errors:
 
 ## Technologies
 
-- Frontend: Vanilla HTML/CSS/JavaScript with Apple-inspired design
+- Frontend: Vanilla HTML/CSS/JavaScript
 - Backend: Node.js + Express
 - Audio Processing: FFmpeg with advanced filters (afftdn, anlmdn, highpass, lowpass, dynaudnorm)
 - APIs: ACRCloud, AudD, Shazam, Spotify
